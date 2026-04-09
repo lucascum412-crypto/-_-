@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ONIGIRI HERO - 數據決策系統 V18</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        
+        :root { --brand-green: #008163; }
+        body { font-family: 'Plus Jakarta Sans', 'Noto Sans TC', sans-serif; background-color: #f8fafc; color: #1e293b; perspective: 1000px; }
+        
+        /* 雙語切換核心邏輯 */
+        body.lang-en .lang-zh { display: none !important; }
+        body.lang-zh .lang-en { display: none !important; }
+
+        .nav-link { transition: all 0.3s; cursor: pointer; border-bottom: 2px solid transparent; }
+        .nav-link.active { color: var(--brand-green); border-color: var(--brand-green); font-weight: 800; }
+
+        /* 3D 翻轉卡片核心樣式 */
+        .flip-card { background-color: transparent; perspective: 1000px; cursor: pointer; height: 100%; min-height: 140px; }
+        .flip-card-inner { position: relative; width: 100%; height: 100%; transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1); transform-style: preserve-3d; }
+        .flip-card.flipped .flip-card-inner { transform: rotateY(180deg); }
+        
+        .flip-card-front, .flip-card-back {
+            width: 100%; height: 100%;
+            -webkit-backface-visibility: hidden; backface-visibility: hidden;
+            -webkit-transform: translateZ(0); transform: translateZ(0); 
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
+            border-radius: 2rem;
+            position: absolute; top: 0; left: 0;
+            display: flex; flex-direction: column;
+        }
+        .flip-card-front { position: relative; } 
+        
+        .flip-card-back {
+            transform: rotateY(180deg) translateZ(0);
+            background: #f8fafc;
+            justify-content: center; align-items: center; text-align: center;
+            padding: 2rem;
+            border: 2px dashed #cbd5e1;
+        }
+
+        .donut-chart, .donut-text, .donut-chart::after { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+
+        .branch-card { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); position: relative; overflow: hidden; background: rgba(255, 255, 255, 0.95); border: 1px solid rgba(226, 232, 240, 0.8); box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05); }
+        .branch-card:hover { transform: translateY(-12px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+        .card-bg-blob { position: absolute; top: -20px; right: -20px; width: 120px; height: 120px; border-radius: 50%; opacity: 0.1; transition: all 0.4s; }
+        .branch-card:hover .card-bg-blob { transform: scale(1.5); opacity: 0.2; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-in { animation: fadeIn 0.4s ease-out forwards; }
+        
+        @keyframes popIn { 0% { opacity: 0; transform: scale(0.9) translateY(20px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
+        .animate-pop { animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        .bar-container { display: flex; align-items: flex-end; gap: 12px; height: 160px; padding-top: 20px; }
+        .bar-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+        .bar-fill { width: 100%; border-radius: 6px; transition: height 1s ease-out; cursor: pointer; }
+        .bar-value { font-size: 11px; font-weight: 900; margin-bottom: 6px; text-align: center; }
+
+        .donut-weather { background: conic-gradient(#f4811f 0% 45%, #94a3b8 45% 75%, #3b82f6 75% 100%); }
+        .donut-payment { background: conic-gradient(#f97316 0% 38%, #3b82f6 38% 63%, #0ea5e9 63% 81%, #94a3b8 81% 100%); }
+        .donut-chart { width: 130px; height: 130px; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative; margin: 0 auto; box-shadow: 0 4px 10px rgba(0,0,0,0.1) inset; }
+        .donut-chart::after { content: ""; width: 80px; height: 80px; background: white; border-radius: 50%; position: absolute; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .donut-text { position: relative; z-index: 10; text-align: center; }
+    </style>
+</head>
+<body class="min-h-screen lang-zh">
+
+    <!-- 歡迎使用指引彈窗 (預設顯示) -->
+    <div id="welcome-modal" class="fixed inset-0 z-[200] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-xl" onclick="closeWelcome()"></div>
+        <div class="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl relative overflow-hidden animate-pop">
+            <div class="h-3 w-full bg-[#008163]"></div>
+            
+            <!-- 彈窗內專屬的語言切換按鈕 -->
+            <div class="absolute top-6 right-6">
+                <button onclick="toggleLanguage()" class="flex items-center gap-2 bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 px-4 py-2 rounded-full text-xs font-black transition shadow-sm border border-slate-200">
+                    <i data-lucide="globe" class="w-4 h-4"></i>
+                    <span class="lang-zh">English</span><span class="lang-en">中文</span>
+                </button>
+            </div>
+
+            <div class="p-10 pt-12">
+                <div class="flex justify-center mb-6">
+                    <div class="w-20 h-20 bg-emerald-50 text-[#008163] rounded-3xl flex items-center justify-center shadow-inner border border-emerald-100">
+                        <span class="text-4xl">🍙</span>
+                    </div>
+                </div>
+                <h3 class="text-2xl font-black text-center text-slate-900 mb-8 tracking-tight">
+                    <span class="lang-zh">歡迎使用數據儀表板</span>
+                    <span class="lang-en">Welcome to Dashboard</span>
+                </h3>
+                
+                <div class="space-y-6 mb-10">
+                    <div class="flex items-start gap-4">
+                        <div class="p-2 bg-emerald-50 text-emerald-600 rounded-lg"><i data-lucide="mouse-pointer-click" class="w-5 h-5"></i></div>
+                        <div>
+                            <p class="text-sm font-black text-slate-800"><span class="lang-zh">點擊翻轉卡片</span><span class="lang-en">Flip Cards</span></p>
+                            <p class="text-[11px] font-bold text-slate-500 mt-1 leading-relaxed"><span class="lang-zh">點擊首頁與銷售洞察的卡片即可翻轉，查看背後的商業洞察與詳細解讀。</span><span class="lang-en">Click cards on Home & Insights tabs to flip them and reveal business insights.</span></p>
+                        </div>
+                    </div>
+                    <div class="flex items-start gap-4">
+                        <div class="p-2 bg-blue-50 text-blue-600 rounded-lg"><i data-lucide="file-down" class="w-5 h-5"></i></div>
+                        <div>
+                            <p class="text-sm font-black text-slate-800"><span class="lang-zh">下載分店報告</span><span class="lang-en">Download Reports</span></p>
+                            <p class="text-[11px] font-bold text-slate-500 mt-1 leading-relaxed"><span class="lang-zh">在「分析」頁面點選分店，可直接導出該店的專屬 CSV 本月報告。</span><span class="lang-en">Click a branch in the Analysis tab to export its monthly CSV report.</span></p>
+                        </div>
+                    </div>
+                    <div class="flex items-start gap-4">
+                        <div class="p-2 bg-orange-50 text-orange-600 rounded-lg"><i data-lucide="globe" class="w-5 h-5"></i></div>
+                        <div>
+                            <p class="text-sm font-black text-slate-800"><span class="lang-zh">雙語無縫切換</span><span class="lang-en">Bilingual Support</span></p>
+                            <p class="text-[11px] font-bold text-slate-500 mt-1 leading-relaxed"><span class="lang-zh">點擊右上角的地球圖標，隨時在中文與英文介面之間切換。</span><span class="lang-en">Click the globe icon at the top right to instantly toggle EN/ZH.</span></p>
+                        </div>
+                    </div>
+                </div>
+                
+                <button onclick="closeWelcome()" class="w-full bg-[#008163] text-white py-4 rounded-xl font-black text-sm hover:bg-[#006b52] transition shadow-lg shadow-emerald-200">
+                    <span class="lang-zh">我了解了，開始探索</span><span class="lang-en">Got it, Start Exploring</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 導覽列 -->
+    <nav class="sticky top-0 z-50 bg-white border-b border-slate-200">
+        <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3 cursor-pointer" onclick="showPage('home')">
+                <div class="w-8 h-8 bg-[#008163] flex items-center justify-center rounded-lg shadow-md">
+                    <span class="text-white text-lg">🍙</span>
+                </div>
+                <h1 class="font-black text-lg tracking-tighter hidden sm:block">ONIGIRI HERO</h1>
+            </div>
+            
+            <div class="flex space-x-6 md:space-x-8 h-full overflow-x-auto no-scrollbar">
+                <div onclick="showPage('home')" id="nav-home" class="nav-link active flex items-center text-sm">
+                    <span class="lang-zh">首頁</span><span class="lang-en">Home</span>
+                </div>
+                <div onclick="showPage('analysis')" id="nav-analysis" class="nav-link flex items-center text-sm text-slate-500">
+                    <span class="lang-zh">分析</span><span class="lang-en">Analysis</span>
+                </div>
+                <div onclick="showPage('dimensions')" id="nav-dimensions" class="nav-link flex items-center text-sm text-slate-500 whitespace-nowrap">
+                    <span class="lang-zh">銷售洞察</span><span class="lang-en">Insights</span>
+                </div>
+                <div onclick="showPage('strategy')" id="nav-strategy" class="nav-link flex items-center text-sm text-slate-500">
+                    <span class="lang-zh">戰略</span><span class="lang-en">Strategy</span>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-3">
+                <div class="relative hidden lg:block mr-2">
+                    <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
+                    <input type="text" id="main-search" placeholder="快速搜尋..." class="bg-slate-100 rounded-full py-1.5 pl-9 pr-4 text-xs font-bold w-36 focus:w-48 transition-all outline-none focus:ring-2 focus:ring-[#008163]">
+                </div>
+                
+                <!-- 新增：重新叫出說明書的問號按鈕 -->
+                <button onclick="openWelcome()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-emerald-100 flex items-center justify-center transition text-slate-600 hover:text-emerald-700" title="Help / 說明">
+                    <i data-lucide="help-circle" class="w-4 h-4"></i>
+                </button>
+
+                <!-- 語言切換按鈕 -->
+                <button onclick="toggleLanguage()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition" title="Switch Language">
+                    <i data-lucide="globe" class="w-4 h-4 text-slate-600"></i>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-6 py-8">
+
+        <!-- 頁面 1: 首頁 -->
+        <div id="page-home" class="page-content space-y-6 animate-in">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div class="flip-card" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-6 rounded-3xl">
+                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                                <span class="lang-zh">總銷售額</span><span class="lang-en">Total Revenue</span>
+                            </p>
+                            <h3 class="text-3xl font-black text-slate-900">$115,482</h3>
+                        </div>
+                        <div class="flip-card-back rounded-3xl">
+                            <i data-lucide="dollar-sign" class="w-8 h-8 text-emerald-500 mb-2"></i>
+                            <p class="text-xs font-bold text-slate-600">
+                                <span class="lang-zh">此指標顯示1-2月的總累計營業額。較上季增長12%，主要受惠於將軍澳店的外賣單量暴增。</span>
+                                <span class="lang-en">Shows total revenue for Jan-Feb. Up 12% from last quarter, mainly driven by TKO delivery surge.</span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div class="flip-card" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-6 rounded-3xl">
+                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                                <span class="lang-zh">總訂單數</span><span class="lang-en">Total Orders</span>
+                            </p>
+                            <h3 class="text-3xl font-black text-slate-900">3,420</h3>
+                        </div>
+                        <div class="flip-card-back rounded-3xl">
+                            <i data-lucide="shopping-bag" class="w-8 h-8 text-blue-500 mb-2"></i>
+                            <p class="text-xs font-bold text-slate-600">
+                                <span class="lang-zh">反映總體客流量。日均約54單，其中平日中午時段佔據了整體單量的45%。</span>
+                                <span class="lang-en">Reflects overall traffic. Average 54 orders/day. Weekday lunch accounts for 45% of total.</span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div class="flip-card" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-6 rounded-3xl">
+                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                                <span class="lang-zh">平均滿意度</span><span class="lang-en">Avg Satisfaction</span>
+                            </p>
+                            <h3 class="text-3xl font-black text-slate-900">4.2 <span class="text-yellow-400 text-xl">★</span></h3>
+                        </div>
+                        <div class="flip-card-back rounded-3xl">
+                            <i data-lucide="smile" class="w-8 h-8 text-yellow-500 mb-2"></i>
+                            <p class="text-xs font-bold text-slate-600">
+                                <span class="lang-zh">堂食滿意度達4.5，但雨天外賣滿意度跌至3.6，拉低了整體平均分。</span>
+                                <span class="lang-en">Dine-in CSAT is 4.5, but rainy day delivery drops to 3.6, lowering the overall average.</span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-6 rounded-3xl bg-[#008163] text-white shadow-lg flex flex-col justify-center">
+                    <p class="text-[10px] font-black text-emerald-200 uppercase tracking-widest mb-1">
+                        <span class="lang-zh">本月冠軍</span><span class="lang-en">Monthly Champion</span>
+                    </p>
+                    <h3 class="text-3xl font-black">
+                        <span class="lang-zh">銅鑼灣店</span><span class="lang-en">CWB Store</span>
+                    </h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- 天氣分析 -->
+                <div class="flip-card lg:col-span-1" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-8 rounded-[2rem]">
+                            <h4 class="text-lg font-black mb-6 flex items-center gap-2">
+                                <i data-lucide="pie-chart" class="text-emerald-500 w-5 h-5"></i> 
+                                <span class="lang-zh">天氣分佈比例</span><span class="lang-en">Weather Ratio</span>
+                            </h4>
+                            <div class="donut-chart donut-weather mb-6">
+                                <div class="donut-text">
+                                    <span class="block text-[10px] font-black text-slate-400 uppercase">
+                                        <span class="lang-zh">總計</span><span class="lang-en">Total</span>
+                                    </span>
+                                    <span class="text-xl font-black text-slate-800">100%</span>
+                                </div>
+                            </div>
+                            <div class="space-y-3">
+                                <div class="flex justify-between text-xs font-black"><span class="text-orange-600">☀️ <span class="lang-zh">晴天</span><span class="lang-en">Sunny</span></span><span>45%</span></div>
+                                <div class="flex justify-between text-xs font-black"><span class="text-slate-600">☁️ <span class="lang-zh">陰天</span><span class="lang-en">Cloudy</span></span><span>30%</span></div>
+                                <div class="flex justify-between text-xs font-black"><span class="text-blue-600">🌧️ <span class="lang-zh">雨天</span><span class="lang-en">Rainy</span></span><span>25%</span></div>
+                            </div>
+                        </div>
+                        <div class="flip-card-back rounded-[2rem]">
+                            <div class="text-5xl font-black text-emerald-500 mb-4 tracking-tighter">100%</div>
+                            <h4 class="font-black text-lg text-emerald-700 mb-3">
+                                <span class="lang-zh">圖表解讀</span><span class="lang-en">Chart Insight</span>
+                            </h4>
+                            <p class="text-sm font-bold text-slate-600 leading-relaxed text-left">
+                                <span class="lang-zh">
+                                    此圖顯示 1-2 月間天氣狀況的總和佔比。<br><br>
+                                    <span class="text-blue-600">• 商業價值：</span>雖然雨天僅佔 25%，但在雨天時，**外賣訂單量會暴增 48%**。我們應根據天氣預報提前配置騎手資源與防水包裝。
+                                </span>
+                                <span class="lang-en">
+                                    Shows weather distribution over Jan-Feb.<br><br>
+                                    <span class="text-blue-600">• Business Value:</span> Rainy days are only 25%, but **delivery orders spike by 48%**. We should allocate riders & waterproof prep ahead of forecasts.
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 排行榜 -->
+                <div class="flip-card lg:col-span-2" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-8 rounded-[2rem]">
+                            <h4 class="text-lg font-black mb-6 flex items-center gap-2">
+                                <i data-lucide="award" class="text-yellow-500 w-5 h-5"></i> 
+                                <span class="lang-zh">核心表現 Top 3</span><span class="lang-en">Top 3 Performance</span>
+                            </h4>
+                            <div class="space-y-3">
+                                <div class="flex items-center p-4 bg-emerald-50/50 rounded-2xl border border-emerald-100">
+                                    <span class="w-8 font-black text-emerald-300">01</span>
+                                    <div class="flex-1 ml-4">
+                                        <p class="font-black text-slate-800 text-base"><span class="lang-zh">銅鑼灣店</span><span class="lang-en">CWB Store</span></p>
+                                        <p class="text-[10px] text-emerald-600 font-bold uppercase tracking-widest">Flagship Store</p>
+                                    </div>
+                                    <p class="font-black text-emerald-700">$25,840</p>
+                                </div>
+                                <div class="flex items-center p-4 bg-orange-50/50 rounded-2xl border border-orange-100">
+                                    <span class="w-8 font-black text-orange-300">02</span>
+                                    <div class="flex-1 ml-4">
+                                        <p class="font-black text-slate-800 text-base"><span class="lang-zh">旺角店</span><span class="lang-en">MK Store</span></p>
+                                        <p class="text-[10px] text-orange-600 font-bold uppercase tracking-widest">High Traffic</p>
+                                    </div>
+                                    <p class="font-black text-orange-700">$22,150</p>
+                                </div>
+                                <div class="flex items-center p-4 bg-rose-50/50 rounded-2xl border border-rose-100">
+                                    <span class="w-8 font-black text-rose-300">03</span>
+                                    <div class="flex-1 ml-4">
+                                        <p class="font-black text-slate-800 text-base"><span class="lang-zh">將軍澳店</span><span class="lang-en">TKO Store</span></p>
+                                        <p class="text-[10px] text-rose-600 font-bold uppercase tracking-widest">Delivery King</p>
+                                    </div>
+                                    <p class="font-black text-rose-700">$19,280</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flip-card-back rounded-[2rem]">
+                            <i data-lucide="award" class="w-12 h-12 text-yellow-500 mb-4 mx-auto"></i>
+                            <h4 class="font-black text-lg text-yellow-600 mb-3">
+                                <span class="lang-zh">排名解析</span><span class="lang-en">Ranking Analysis</span>
+                            </h4>
+                            <p class="text-sm font-bold text-slate-600 leading-relaxed text-left px-4">
+                                <span class="lang-zh">
+                                    這是全港 6 間分店中營收最高的前三名。<br><br>
+                                    銅鑼灣依靠極高的**客單價($39)**穩居第一；旺角則以**翻桌率**取勝；將軍澳主要營收來自**週末家庭外賣**，呈現出三種截然不同的成功商業模式。
+                                </span>
+                                <span class="lang-en">
+                                    Top 3 revenue branches out of 6.<br><br>
+                                    CWB leads via high **AOV ($39)**; MK wins via **high turnover**; TKO's revenue heavily relies on **weekend family delivery**, showing 3 distinct success models.
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 頁面 2: 分店分析 -->
+        <div id="page-analysis" class="page-content hidden space-y-8 animate-in">
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6">
+                <div>
+                    <h2 class="text-3xl font-black text-slate-900 italic tracking-tighter">
+                        <span class="lang-zh">分店數據矩陣</span><span class="lang-en">Branch Data Matrix</span>
+                    </h2>
+                    <p class="text-slate-400 text-sm font-medium mt-1">
+                        <span class="lang-zh">點擊卡片查看詳細特徵與下載報告</span>
+                        <span class="lang-en">Click cards for detailed features & reports</span>
+                    </p>
+                </div>
+                
+                <div class="flip-card w-full lg:w-[450px]" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-6 rounded-3xl">
+                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 flex items-center justify-between">
+                                <span class="lang-zh">各店營收對比</span><span class="lang-en">Revenue Comparison</span> <span>(k)</span>
+                            </p>
+                            <div class="bar-container" id="revenue-bars"></div>
+                        </div>
+                        <div class="flip-card-back rounded-3xl">
+                            <i data-lucide="bar-chart-2" class="w-10 h-10 text-slate-400 mb-3 mx-auto"></i>
+                            <h4 class="font-black text-sm text-slate-800 mb-2">
+                                <span class="lang-zh">圖表解讀</span><span class="lang-en">Chart Insight</span>
+                            </h4>
+                            <p class="text-xs font-bold text-slate-500 px-4">
+                                <span class="lang-zh">直觀展示 6 間分店的營收落差。前兩名與後三名之間存在明顯的「斷層」。未來資源應考慮是否集中扶持腰部店鋪以縮小差距。</span>
+                                <span class="lang-en">Shows clear revenue gap between top 2 and bottom 3 branches. Future resources may need to focus on mid-tier stores to bridge this gap.</span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8" id="branch-grid"></div>
+        </div>
+
+        <!-- 頁面 3: 銷售洞察 -->
+        <div id="page-dimensions" class="page-content hidden space-y-8 animate-in">
+            <h2 class="text-3xl font-black text-slate-900 tracking-tight">
+                <span class="lang-zh">多維度銷售特徵分析</span><span class="lang-en">Multi-dimensional Sales Features</span>
+            </h2>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 h-auto lg:h-[400px]">
+                
+                <!-- 產品類別 -->
+                <div class="flip-card h-full" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-8 rounded-[2.5rem] border-t-8 border-emerald-500 justify-between">
+                            <div>
+                                <div class="flex items-center gap-3 mb-6">
+                                    <div class="p-2 bg-emerald-50 text-emerald-600 rounded-lg"><i data-lucide="utensils" class="w-5 h-5"></i></div>
+                                    <h4 class="text-lg font-black">
+                                        <span class="lang-zh">產品類別佔比</span><span class="lang-en">Category Share</span>
+                                    </h4>
+                                </div>
+                                <div class="space-y-4">
+                                    <div>
+                                        <div class="flex justify-between text-xs font-black mb-1">
+                                            <span>🍙 <span class="lang-zh">飯糰</span><span class="lang-en">Onigiri</span></span><span>65%</span>
+                                        </div>
+                                        <div class="h-2 w-full bg-slate-100 rounded-full"><div class="h-full bg-emerald-500" style="width: 65%"></div></div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs font-black mb-1">
+                                            <span>🥤 <span class="lang-zh">飲品</span><span class="lang-en">Drinks</span></span><span>18%</span>
+                                        </div>
+                                        <div class="h-2 w-full bg-slate-100 rounded-full"><div class="h-full bg-blue-400" style="width: 18%"></div></div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs font-black mb-1">
+                                            <span>🍟 <span class="lang-zh">小食</span><span class="lang-en">Snacks</span></span><span>10%</span>
+                                        </div>
+                                        <div class="h-2 w-full bg-slate-100 rounded-full"><div class="h-full bg-orange-400" style="width: 10%"></div></div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs font-black mb-1">
+                                            <span>🥣 <span class="lang-zh">湯品</span><span class="lang-en">Soup</span></span><span>7%</span>
+                                        </div>
+                                        <div class="h-2 w-full bg-slate-100 rounded-full"><div class="h-full bg-purple-400" style="width: 7%"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flip-card-back rounded-[2.5rem] border-t-8 border-emerald-500">
+                            <i data-lucide="utensils" class="w-12 h-12 text-emerald-500 mb-4 mx-auto"></i>
+                            <h4 class="font-black text-lg text-emerald-600 mb-3">
+                                <span class="lang-zh">品類策略解讀</span><span class="lang-en">Category Strategy</span>
+                            </h4>
+                            <p class="text-sm font-bold text-slate-600 leading-relaxed">
+                                <span class="lang-zh">
+                                    核心飯糰佔據絕對主導。但值得注意的是，**飲品(18%)和小食(10%)**的毛利通常高於主食。<br><br>
+                                    未來若要提升客單價，關鍵不在於賣出更多飯糰，而是提升「飯糰+飲品/小食」的套餐搭售率。
+                                </span>
+                                <span class="lang-en">
+                                    Onigiri dominates. However, **drinks (18%) & snacks (10%)** yield higher margins.<br><br>
+                                    To boost AOV, focus on increasing "Onigiri + Drink/Snack" combo attach rates rather than just selling more rice balls.
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 日期客流對比 -->
+                <div class="flip-card h-full" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-8 rounded-[2.5rem] border-t-8 border-orange-500 flex flex-col">
+                            <div class="flex items-center gap-3 mb-4">
+                                <div class="p-2 bg-orange-50 text-orange-600 rounded-lg"><i data-lucide="calendar-days" class="w-5 h-5"></i></div>
+                                <h4 class="text-lg font-black">
+                                    <span class="lang-zh">日期客流對比</span><span class="lang-en">Traffic by Day Type</span>
+                                </h4>
+                            </div>
+                            <div class="flex-1 flex items-end justify-center gap-8 border-b border-slate-100 pb-2 mb-2">
+                                <div class="flex flex-col items-center gap-2 group w-20">
+                                    <span class="text-2xl font-black text-slate-800">68%</span>
+                                    <div class="w-full bg-orange-400 rounded-t-xl transition-all" style="height: 120px;"></div>
+                                    <span class="text-xs font-black text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
+                                        <span class="lang-zh">平日</span><span class="lang-en">Wkday</span>
+                                    </span>
+                                </div>
+                                <div class="flex flex-col items-center gap-2 group w-20">
+                                    <span class="text-2xl font-black text-slate-800">32%</span>
+                                    <div class="w-full bg-emerald-400 rounded-t-xl transition-all" style="height: 60px;"></div>
+                                    <span class="text-xs font-black text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
+                                        <span class="lang-zh">週末</span><span class="lang-en">Wkend</span>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flip-card-back rounded-[2.5rem] border-t-8 border-orange-500">
+                            <i data-lucide="calendar-days" class="w-12 h-12 text-orange-500 mb-4 mx-auto"></i>
+                            <h4 class="font-black text-lg text-orange-600 mb-3">
+                                <span class="lang-zh">時段策略解讀</span><span class="lang-en">Timing Strategy</span>
+                            </h4>
+                            <p class="text-sm font-bold text-slate-600 leading-relaxed text-left">
+                                <span class="lang-zh">
+                                    此對比圖顯示一週營收的重心落差。<br><br>
+                                    **平日 (68%)**：主打速度與效率，單筆金額較小但頻率極高。<br>
+                                    **週末 (32%)**：客流量雖少，但家庭客佔比高，平均客單價提升了約 $8。將軍澳與沙田店在週末表現亮眼。
+                                </span>
+                                <span class="lang-en">
+                                    Highlights weekly revenue shifts.<br><br>
+                                    **Weekday (68%)**: Driven by speed & frequency. Small transactions.<br>
+                                    **Weekend (32%)**: Lower traffic but high family share boosts AOV by ~$8. TKO & ST stores excel on weekends.
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 付款渠道比例 -->
+                <div class="flip-card h-full" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-8 rounded-[2.5rem] border-t-8 border-blue-500 flex flex-col items-center">
+                            <div class="flex items-center gap-3 w-full mb-4">
+                                <div class="p-2 bg-blue-50 text-blue-600 rounded-lg"><i data-lucide="credit-card" class="w-5 h-5"></i></div>
+                                <h4 class="text-lg font-black">
+                                    <span class="lang-zh">付款渠道比例</span><span class="lang-en">Payment Methods</span>
+                                </h4>
+                            </div>
+                            <div class="donut-chart donut-payment mb-4 mt-2">
+                                <div class="donut-text">
+                                    <i data-lucide="scan-line" class="text-slate-400 w-6 h-6 mx-auto mb-1"></i>
+                                </div>
+                            </div>
+                            <div class="w-full grid grid-cols-2 gap-2 text-xs font-bold mt-2">
+                                <div class="flex items-center gap-1"><span class="w-2 h-2 bg-orange-500 rounded-full"></span> 
+                                    <span class="lang-zh">八達通</span><span class="lang-en">Octopus</span> 38%
+                                </div>
+                                <div class="flex items-center gap-1"><span class="w-2 h-2 bg-blue-500 rounded-full"></span> PayMe 25%</div>
+                                <div class="flex items-center gap-1"><span class="w-2 h-2 bg-sky-500 rounded-full"></span> Alipay 18%</div>
+                                <div class="flex items-center gap-1"><span class="w-2 h-2 bg-slate-400 rounded-full"></span> 
+                                    <span class="lang-zh">現/信</span><span class="lang-en">Cash/CC</span> 19%
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flip-card-back rounded-[2.5rem] border-t-8 border-blue-500">
+                            <i data-lucide="scan-line" class="w-12 h-12 text-blue-500 mb-4 mx-auto"></i>
+                            <h4 class="font-black text-lg text-blue-600 mb-3">
+                                <span class="lang-zh">支付生態解讀</span><span class="lang-en">Payment Ecosystem</span>
+                            </h4>
+                            <p class="text-sm font-bold text-slate-600 leading-relaxed text-left">
+                                <span class="lang-zh">
+                                    此圓圈圖分析了結帳方式的分佈。<br><br>
+                                    驚人的發現是：**電子支付（含八達通）總佔比已高達 81%**。這意味著我們的客群對科技接受度極高。強烈建議推廣 APP 會員制。
+                                </span>
+                                <span class="lang-en">
+                                    Analyzes checkout methods.<br><br>
+                                    Surprisingly, **e-payments (inc. Octopus) total 81%**. This means high tech-adoption among our base. Strong recommendation to launch an App Loyalty Program.
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 頁面 4: 戰略建議 -->
+        <div id="page-strategy" class="page-content hidden space-y-8 animate-in">
+            <div class="flex items-center gap-4 mb-4">
+                <div class="w-12 h-12 bg-emerald-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-200">
+                    <i data-lucide="lightbulb" class="w-6 h-6"></i>
+                </div>
+                <h2 class="text-3xl font-black text-slate-900 tracking-tight">
+                    <span class="lang-zh">Q2 戰略規劃</span><span class="lang-en">Q2 Strategic Plan</span>
+                </h2>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div class="flip-card" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-10 rounded-[3rem] border-t-8 border-emerald-500">
+                            <h4 class="text-xl font-black mb-4">
+                                <span class="lang-zh">1. 客單價提升計畫</span><span class="lang-en">1. AOV Boost Plan</span>
+                            </h4>
+                            <p class="text-slate-500 text-sm leading-relaxed font-bold">
+                                <span class="lang-zh">推行「極上飯糰搭售」，將平均客單價從 $33.8 提升至 $38.0。</span>
+                                <span class="lang-en">Launch "Premium Combo" to lift Average Order Value from $33.8 to $38.0.</span>
+                            </p>
+                        </div>
+                        <div class="flip-card-back p-10 rounded-[3rem] border-t-8 border-emerald-500">
+                            <i data-lucide="trending-up" class="w-10 h-10 text-emerald-500 mb-3 mx-auto"></i>
+                            <h4 class="text-xl font-black mb-4 text-emerald-600">
+                                <span class="lang-zh">執行細節</span><span class="lang-en">Execution Details</span>
+                            </h4>
+                            <ul class="text-sm font-bold text-slate-600 text-left space-y-2">
+                                <span class="lang-zh">
+                                    <li>📍 首選門市：銅鑼灣、將軍澳</li>
+                                    <li>📦 產品組合：黑松露系列 + 高端冷萃茶</li>
+                                    <li>🎯 預期成效：客單價成長 12%</li>
+                                </span>
+                                <span class="lang-en">
+                                    <li>📍 Focus: CWB, TKO</li>
+                                    <li>📦 Product: Truffle series + Cold Brew</li>
+                                    <li>🎯 Target: AOV +12%</li>
+                                </span>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="flip-card" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-10 rounded-[3rem] border-t-8 border-blue-500">
+                            <h4 class="text-xl font-black mb-4">
+                                <span class="lang-zh">2. 雨天外賣優化</span><span class="lang-en">2. Rain Delivery Opt</span>
+                            </h4>
+                            <p class="text-slate-500 text-sm leading-relaxed font-bold">
+                                <span class="lang-zh">針對雨天滿意度低落問題，全面升級外送包裝保溫與防水封口。</span>
+                                <span class="lang-en">Upgrade delivery packaging to waterproof & thermal to fix low rainy-day CSAT.</span>
+                            </p>
+                        </div>
+                        <div class="flip-card-back p-10 rounded-[3rem] border-t-8 border-blue-500">
+                            <i data-lucide="cloud-rain" class="w-10 h-10 text-blue-500 mb-3 mx-auto"></i>
+                            <h4 class="text-xl font-black mb-4 text-blue-600">
+                                <span class="lang-zh">執行細節</span><span class="lang-en">Execution Details</span>
+                            </h4>
+                            <ul class="text-sm font-bold text-slate-600 text-left space-y-2">
+                                <span class="lang-zh">
+                                    <li>📍 首選門市：將軍澳、沙田</li>
+                                    <li>📦 解決方案：導入高阻隔鋁箔保溫袋與暖心貼紙</li>
+                                    <li>🎯 預期成效：雨天評分回升至 4.0 以上</li>
+                                </span>
+                                <span class="lang-en">
+                                    <li>📍 Focus: TKO, ST</li>
+                                    <li>📦 Solution: Foil thermal bags & stickers</li>
+                                    <li>🎯 Target: Rainy CSAT back to 4.0+</li>
+                                </span>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="flip-card" onclick="this.classList.toggle('flipped')">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front p-10 rounded-[3rem] border-t-8 border-orange-500">
+                            <h4 class="text-xl font-black mb-4">
+                                <span class="lang-zh">3. 下午茶流量轉化</span><span class="lang-en">3. Tea Time Conv.</span>
+                            </h4>
+                            <p class="text-slate-500 text-sm leading-relaxed font-bold">
+                                <span class="lang-zh">於下午人流集中但金額零碎的時段，推出「午間快取」特惠。</span>
+                                <span class="lang-en">Launch "Quick Grab" deals during high-traffic but low-spend afternoon hours.</span>
+                            </p>
+                        </div>
+                        <div class="flip-card-back p-10 rounded-[3rem] border-t-8 border-orange-500">
+                            <i data-lucide="clock" class="w-10 h-10 text-orange-500 mb-3 mx-auto"></i>
+                            <h4 class="text-xl font-black mb-4 text-orange-600">
+                                <span class="lang-zh">執行細節</span><span class="lang-en">Execution Details</span>
+                            </h4>
+                            <ul class="text-sm font-bold text-slate-600 text-left space-y-2">
+                                <span class="lang-zh">
+                                    <li>📍 首選門市：旺角、沙田</li>
+                                    <li>📦 解決方案：電子支付 14:00-17:00 積分雙倍送</li>
+                                    <li>🎯 預期成效：冷門時段訂單增加 15%</li>
+                                </span>
+                                <span class="lang-en">
+                                    <li>📍 Focus: MK, ST</li>
+                                    <li>📦 Solution: 2X points for e-pay (2-5PM)</li>
+                                    <li>🎯 Target: Off-peak orders +15%</li>
+                                </span>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Modal 彈窗 -->
+    <div id="branch-modal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 hidden">
+        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-md" onclick="closeBranch()"></div>
+        <div class="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl relative overflow-hidden animate-in">
+            <div id="modal-color-bar" class="h-3 w-full"></div>
+            <div class="p-10">
+                <div class="flex justify-between items-start mb-8">
+                    <div id="modal-icon" class="text-5xl p-4 bg-slate-50 rounded-2xl">🏬</div>
+                    <button onclick="closeBranch()" class="text-slate-300 hover:text-slate-900"><i data-lucide="x"></i></button>
+                </div>
+                
+                <h3 id="modal-title" class="text-3xl font-black text-slate-900 mb-2 tracking-tighter italic">店名</h3>
+                <div class="flex gap-2 mb-8">
+                    <span id="modal-tag" class="px-2.5 py-1 bg-slate-900 text-white text-[8px] font-black rounded-md uppercase tracking-widest">TAG</span>
+                    <span id="modal-area" class="px-2.5 py-1 bg-slate-100 text-slate-500 text-[8px] font-black rounded-md uppercase tracking-widest">AREA</span>
+                </div>
+
+                <div class="space-y-6">
+                    <div>
+                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2 italic">
+                            <span class="lang-zh">優勢特徵</span><span class="lang-en">Unique Strengths</span>
+                        </p>
+                        <div id="modal-advantage" class="text-sm font-bold text-slate-700 bg-slate-50 p-4 rounded-xl border border-slate-100 italic">...</div>
+                    </div>
+                    <div>
+                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2 italic">
+                            <span class="lang-zh">數據洞察</span><span class="lang-en">Data Insight</span>
+                        </p>
+                        <p id="modal-insight" class="text-sm font-medium text-slate-500 leading-relaxed">...</p>
+                    </div>
+                </div>
+
+                <div class="mt-10 grid grid-cols-2 gap-4">
+                    <button onclick="downloadCSVReport()" class="bg-[#008163] text-white py-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 hover:bg-[#006b52] transition shadow-lg">
+                        <i data-lucide="download" class="w-4 h-4"></i> 
+                        <span class="lang-zh">下載本月報告</span><span class="lang-en">Download Report</span>
+                    </button>
+                    <button onclick="closeBranch()" class="bg-slate-100 text-slate-600 py-4 rounded-xl font-black text-sm hover:bg-slate-200 transition">
+                        <span class="lang-zh">返回</span><span class="lang-en">Close</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 歡迎彈窗邏輯
+        function openWelcome() {
+            document.getElementById('welcome-modal').classList.remove('hidden');
+        }
+        function closeWelcome() {
+            document.getElementById('welcome-modal').classList.add('hidden');
+        }
+
+        const branches = [
+            { 
+                id: 'CWB', name_zh: '銅鑼灣', name_en: 'CWB', rev: 25840, avg: 39, color: '#008163', icon: '🏬',
+                tag_zh: '旗艦店', tag_en: 'Flagship', area_zh: '灣仔區', area_en: 'Wan Chai',
+                ins_zh: '營收居冠。客群對「黑松露」等高單價產品反應佳。', ins_en: 'Top revenue. Premium products like Truffle sell very well.', 
+                adv_zh: '💎 地標效應：極致消費力。', adv_en: '💎 Landmark: Max spending power.' 
+            },
+            { 
+                id: 'MK', name_zh: '旺角', name_en: 'Mong Kok', rev: 22150, avg: 36, color: '#f4811f', icon: '🏢',
+                tag_zh: '人流王', tag_en: 'Traffic', area_zh: '油尖旺', area_en: 'YTM',
+                ins_zh: '下午茶高峰極為明顯。電子支付比例極高。', ins_en: 'High tea-time peak. Exceptional e-payment adoption.', 
+                adv_zh: '⚡ 流量核心：18-25歲絕對主力。', adv_en: '⚡ Traffic Hub: Gen-Z dominant.' 
+            },
+            { 
+                id: 'TKO', name_zh: '將軍澳', name_en: 'TKO', rev: 19280, avg: 41, color: '#ee2a24', icon: '🏠',
+                tag_zh: '住宅之首', tag_en: 'Residential', area_zh: '西貢區', area_en: 'Sai Kung',
+                ins_zh: '週末全天候營收平穩。雨天外賣需求激增。', ins_en: 'Stable weekend revenue. Rainy day delivery spikes.', 
+                adv_zh: '🛵 住宅優勢：家庭套餐銷售冠軍。', adv_en: '🛵 Residential: Family combo leader.' 
+            },
+            { 
+                id: 'KT', name_zh: '觀塘', name_en: 'Kwun Tong', rev: 18420, avg: 35, color: '#334155', icon: '🏭',
+                tag_zh: '辦公地帶', tag_en: 'Office', area_zh: '觀塘區', area_en: 'Kwun Tong',
+                ins_zh: '素菜飯糰在健康意識較強的客群中銷量高。', ins_en: 'Vegan onigiri performs well among health-conscious crowd.', 
+                adv_zh: '📂 職場覆蓋：平日午餐訂單為主。', adv_en: '📂 Office Cover: Weekday lunch peak.' 
+            },
+            { 
+                id: 'ST', name_zh: '沙田', name_en: 'Sha Tin', rev: 16592, avg: 34, color: '#2563eb', icon: '🛤️',
+                tag_zh: '交通樞紐', tag_en: 'Transit Hub', area_zh: '沙田區', area_en: 'Sha Tin',
+                ins_zh: '飲料與味噌湯的加購率全港第一。', ins_en: 'Highest attach rate for drinks and miso soup.', 
+                adv_zh: '🚄 轉乘商機：客流停留時間極短。', adv_en: '🚄 Transit: Extremely fast turnover.' 
+            },
+            { 
+                id: 'YL', name_zh: '元朗', name_en: 'Yuen Long', rev: 13200, avg: 32, color: '#7c3aed', icon: '🌄',
+                tag_zh: '社區中心', tag_en: 'Community', area_zh: '元朗區', area_en: 'Yuen Long',
+                ins_zh: '家庭回購率穩定，飯糰新鮮度評價最高。', ins_en: 'Stable family retention. Highest freshness rating.', 
+                adv_zh: '🥣 社區溫度：長輩與家庭客為主。', adv_en: '🥣 Community: Elders & family base.' 
+            }
+        ];
+
+        let currentActiveBranch = null;
+
+        // 語言切換邏輯
+        function toggleLanguage() {
+            const body = document.body;
+            const searchInput = document.getElementById('main-search');
+            if (body.classList.contains('lang-zh')) {
+                body.classList.remove('lang-zh');
+                body.classList.add('lang-en');
+                searchInput.placeholder = "Quick Search...";
+            } else {
+                body.classList.remove('lang-en');
+                body.classList.add('lang-zh');
+                searchInput.placeholder = "快速搜尋...";
+            }
+            // 重新渲染依賴語言的 JS 元素
+            const val = document.getElementById('main-search').value.trim();
+            renderGrid(val);
+            renderRevenueBars();
+        }
+
+        function renderRevenueBars() {
+            const container = document.getElementById('revenue-bars');
+            if(!container) return;
+            const maxRev = Math.max(...branches.map(b => b.rev));
+            container.innerHTML = branches.map(b => `
+                <div class="bar-item">
+                    <div class="bar-value" style="color: ${b.color}">${(b.rev / 1000).toFixed(1)}</div>
+                    <div class="bar-fill" style="height: ${(b.rev / maxRev) * 100}%; background-color: ${b.color}"></div>
+                    <span class="text-[9px] font-black text-slate-500 mt-2">
+                        <span class="lang-zh">${b.name_zh}</span><span class="lang-en">${b.name_en}</span>
+                    </span>
+                </div>
+            `).join('');
+        }
+
+        function renderGrid(filter = '') {
+            const grid = document.getElementById('branch-grid');
+            // 搜尋支援雙語
+            const filtered = branches.filter(b => b.name_zh.includes(filter) || b.name_en.toLowerCase().includes(filter.toLowerCase()) || b.adv_zh.includes(filter));
+            
+            grid.innerHTML = filtered.map(b => `
+                <div onclick="openBranch('${b.id}')" class="branch-card glass-card p-8 rounded-[3rem] flex flex-col items-center cursor-pointer relative group">
+                    <div class="card-bg-blob" style="background: ${b.color}"></div>
+                    <div class="w-16 h-16 bg-white rounded-2xl flex items-center justify-center text-3xl mb-4 shadow-sm z-10">${b.icon}</div>
+                    <h4 class="text-xl font-black text-slate-800 z-10">
+                        <span class="lang-zh">${b.name_zh}店</span><span class="lang-en">${b.name_en}</span>
+                    </h4>
+                    <span class="text-[8px] font-black text-white px-2 py-0.5 rounded-full mt-2 uppercase z-10" style="background: ${b.color}">
+                        <span class="lang-zh">${b.area_zh}</span><span class="lang-en">${b.area_en}</span>
+                    </span>
+                    <div class="mt-6 text-center z-10 px-1">
+                        <p class="text-[10px] text-slate-500 font-bold italic line-clamp-2">
+                            "<span class="lang-zh">${b.adv_zh.substring(2)}</span><span class="lang-en">${b.adv_en.substring(2)}</span>"
+                        </p>
+                    </div>
+                    <div class="mt-6 grid grid-cols-2 gap-3 w-full z-10">
+                        <div class="text-center p-3 bg-slate-50/80 rounded-2xl border border-slate-100">
+                            <p class="text-[8px] font-black text-slate-400 uppercase mb-1">
+                                <span class="lang-zh">營收</span><span class="lang-en">Rev</span>
+                            </p>
+                            <p class="font-black text-slate-900 text-sm">$${b.rev.toLocaleString()}</p>
+                        </div>
+                        <div class="text-center p-3 bg-slate-50/80 rounded-2xl border border-slate-100">
+                            <p class="text-[8px] font-black text-slate-400 uppercase mb-1">
+                                <span class="lang-zh">客單</span><span class="lang-en">AOV</span>
+                            </p>
+                            <p class="font-black text-slate-900 text-sm">$${b.avg}</p>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function openBranch(id) {
+            const b = branches.find(item => item.id === id);
+            currentActiveBranch = b;
+            
+            document.getElementById('modal-title').innerHTML = `<span class="lang-zh">${b.name_zh}店</span><span class="lang-en">${b.name_en}</span>`;
+            document.getElementById('modal-tag').innerHTML = `<span class="lang-zh">${b.tag_zh}</span><span class="lang-en">${b.tag_en}</span>`;
+            document.getElementById('modal-area').innerHTML = `<span class="lang-zh">${b.area_zh}</span><span class="lang-en">${b.area_en}</span>`;
+            document.getElementById('modal-insight').innerHTML = `<span class="lang-zh">${b.ins_zh}</span><span class="lang-en">${b.ins_en}</span>`;
+            document.getElementById('modal-advantage').innerHTML = `<span class="lang-zh">${b.adv_zh}</span><span class="lang-en">${b.adv_en}</span>`;
+            document.getElementById('modal-icon').innerText = b.icon;
+            document.getElementById('modal-color-bar').style.backgroundColor = b.color;
+            
+            document.getElementById('branch-modal').classList.remove('hidden');
+        }
+
+        function downloadCSVReport() {
+            if (!currentActiveBranch) return;
+            const b = currentActiveBranch;
+            const isEn = document.body.classList.contains('lang-en');
+            
+            const headers = isEn ? ['\ufeffDate', 'Branch', 'KPI', 'Value'] : ['\ufeff日期', '分店名稱', 'KPI', '數值'];
+            const branchName = isEn ? b.name_en : b.name_zh;
+            const csvContent = [
+                headers,
+                ['2026-02-28', branchName, isEn ? 'Total Revenue' : '月總銷售額', b.rev],
+                ['2026-02-28', branchName, isEn ? 'Average Order Value' : '平均客單價', b.avg]
+            ].map(e => e.join(",")).join("\n");
+            
+            const url = URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }));
+            const link = document.createElement("a"); link.href = url; 
+            link.download = isEn ? `OnigiriHero_Report_${branchName}.csv` : `OnigiriHero_本月報告_${branchName}.csv`;
+            document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
+        }
+
+        function closeBranch() { document.getElementById('branch-modal').classList.add('hidden'); }
+        
+        function showPage(pageId) {
+            document.querySelectorAll('.page-content').forEach(p => p.classList.add('hidden'));
+            document.getElementById('page-' + pageId).classList.remove('hidden');
+            document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
+            document.getElementById('nav-' + pageId).classList.add('active');
+            if (pageId === 'analysis') setTimeout(renderRevenueBars, 50);
+            lucide.createIcons();
+        }
+
+        document.getElementById('main-search').addEventListener('input', (e) => {
+            const val = e.target.value.trim();
+            if (val !== '') showPage('analysis');
+            renderGrid(val);
+        });
+
+        window.onload = () => { renderGrid(); renderRevenueBars(); lucide.createIcons(); };
+    </script>
+</body>
+</html>
